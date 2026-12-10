@@ -1,5 +1,20 @@
 # Travis exploration
 
+[![Version 2.0](https://img.shields.io/badge/version-2.0-blue)](docs/exploration_V2.0_overview.md)
+[![Licence: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/licence-PolyForm%20Noncommercial%201.0.0-lightgrey)](LICENSE)
+
+[![ROS 2: Jazzy](https://img.shields.io/badge/ROS%202-Jazzy-22314E?logo=ros&logoColor=white)](https://docs.ros.org/en/jazzy/)
+[![Nav2](https://img.shields.io/badge/Nav2-Jazzy-1E5AA8)](https://docs.nav2.org/)
+[![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Ubuntu 24.04](https://img.shields.io/badge/Ubuntu-24.04-E95420?logo=ubuntu&logoColor=white)](#build)
+[![Docker](https://img.shields.io/badge/Docker-compose-2496ED?logo=docker&logoColor=white)](#build)
+
+[![LiDAR: 2D planar](https://img.shields.io/badge/LiDAR-2D%20planar-orange)](#packages-overview)
+[![Camera: N× RGB or 360°](https://img.shields.io/badge/camera-N%C3%97%20RGB%20%7C%20360%C2%B0-orange)](#how-exploration-works)
+[![Robots: MiR250 | TurtleBot3 | ROSbot XL](https://img.shields.io/badge/robots-MiR250%20%7C%20TurtleBot3%20%7C%20ROSbot%20XL-green)](#packages-overview)
+[![Validated on real MiR250 and ROSbot XL](https://img.shields.io/badge/validated-real%20MiR250%20%7C%20ROSbot%20XL-brightgreen)](docs/exploration_system_results_and_explanation/Report_exploration.md)
+
+
 Autonomous visual exploration for indoor mobile robots on ROS 2 Jazzy and Nav2: the robot decides on its own where to drive and where to point its camera so that it sees as much of the floor as possible, with or without a map.
 
 ![Real MiR250 exploring the Ghent warehouse with a known map](docs/exploration_system_results_and_explanation/media/timelapse_ghent_warehouse_known_map.gif)
