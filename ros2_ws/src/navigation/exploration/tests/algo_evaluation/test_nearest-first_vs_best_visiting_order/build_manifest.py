@@ -18,7 +18,7 @@ import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from paths import BASELINES_DIR, MANIFEST, RUNS_DIR  # noqa: E402
+from paths import BASELINES_DIR, MANIFEST, RUNS_DIR, SYSTEM  # noqa: E402
 
 PROTOCOL_LIDAR_M = 12.0
 STOP_PATTERNS = [
@@ -108,8 +108,8 @@ def meta_of(z: zipfile.ZipFile) -> dict:
     return meta
 
 
-def row_for(path: Path, root: Path, kind: str) -> dict:
-    row = {"kind": kind, "path": str(path.relative_to(root.parent)), "bytes": path.stat().st_size,
+def row_for(path: Path, kind: str) -> dict:
+    row = {"kind": kind, "path": str(path.relative_to(SYSTEM)), "bytes": path.stat().st_size,
            "sha256": sha256(path)}
     try:
         z = zipfile.ZipFile(path)
@@ -145,10 +145,8 @@ def main():
     rows = []
     for root, kind in ((RUNS_DIR, "autonomous"), (BASELINES_DIR, "human_baseline")):
         for p in sorted(root.rglob("*.zip")):
-            if "v2.1" in p.parts:
-                continue
-            print("…", p.relative_to(root.parent), flush=True)
-            rows.append(row_for(p, root, kind))
+            print("…", p.relative_to(SYSTEM), flush=True)
+            rows.append(row_for(p, kind))
     cols = ["kind", "path", "scene", "mode", "run_index", "time_source", "scan_topic", "lidar_range_max_m",
             "lidar_rays", "lidar_matches_protocol_12m", "code_hint_execution_strategy_lines",
             "stop_reason_from_logs", "has_logs", "has_motion_csv", "has_plans_csv", "bytes", "sha256", "notes"]

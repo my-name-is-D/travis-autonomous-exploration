@@ -10,7 +10,11 @@ RUN apt-get update \
   && apt-get -y install python3-pip \
   && apt-get clean
 
-RUN pip install pandas --break-system-packages
+# pandas from Ubuntu, built for the numpy 1.26 that ROS Jazzy ships. A plain
+# `pip install pandas` now pulls pandas 3.x, which needs numpy 2 and fails trying
+# to replace the Debian numpy (and replacing it would break ROS packages).
+RUN apt-get update && apt-get install -y --no-install-recommends python3-pandas \
+  && apt-get clean
 
 RUN apt-get update && apt-get install -q -y --no-install-recommends \
     # python3-colcon-ros \

@@ -26,7 +26,7 @@ from bench_recorded_plans import _p_occ_from_grid, map_from_bag  # noqa: E402
 
 OUT = WORLDS
 SOURCES = {
-    "house_aws": ("house_aw_known_map/house_aws_known_map_run5_20260723_122843.zip", "bag"),
+    "house_aws": ("house_aws_known_map/house_aws_known_map_run5_20260723_122843.zip", "bag"),
     "hospital_aws": ("hospital_known_map/hospital_aws_known_map_run1_20260724_160256.zip", "bag"),
     "lab_ghent": ("lab_ghent_known_map/lab_ghent_known_map_run3_20260814_135439.zip", "map_final"),
 }

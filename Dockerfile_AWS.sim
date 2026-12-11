@@ -1,0 +1,58 @@
+# Gazebo Harmonic (gz-sim 8) simulation image for TRAVIS: TurtleBot3 waffle in the
+# AWS RoboMaker small warehouse / small house / hospital worlds, all on ROS 2 Jazzy.
+# Built by docker-compose-AWS.sim.yml. The world packages come from the named build
+# context `worlds` (../AWS_gazebo_worlds); the repo context itself sends nothing
+# (see Dockerfile_AWS.sim.dockerignore).
+FROM ros:jazzy
+
+ENV LIBGL_ALWAYS_SOFTWARE=1
+ENV MESA_GL_VERSION_OVERRIDE=3.3
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ros-jazzy-ros-gz \
+    ros-jazzy-topic-tools \
+    libgl1-mesa-dri \
+    mesa-utils \
+    git \
+ && apt-get clean && rm -rf /var/lib/apt/lists/*
+
+# TurtleBot3 Harmonic sim: the GitHub jazzy branch, pinned to a commit so a rebuild
+# gives the same robot (45633014 = jazzy head on 2026-12-11).
+ARG TB3_SIM_REF=45633014a14e8f438495b532a723e4ad45cbbd31
+ARG SIM_CAMERA=false
+RUN mkdir -p /sim_ws/src/turtlebot3_simulations && cd /sim_ws/src/turtlebot3_simulations \
+ && git init -q && git remote add origin https://github.com/ROBOTIS-GIT/turtlebot3_simulations.git \
+ && git fetch -q --depth 1 origin ${TB3_SIM_REF} && git checkout -q FETCH_HEAD \
+ && rm -rf .git turtlebot3_fake_node \
+ # disable lidar + camera visualization overlays (default true upstream)
+ && sed -i 's|<visualize>true</visualize>|<visualize>false</visualize>|g' \
+      turtlebot3_gazebo/models/turtlebot3_*/model.sdf \
+ # LiDAR range: upstream waffle ships 3.5 m (LDS-01 spec), too short for these
+ # worlds. 12.0 m matches the human baselines and V2.0 house runs (the old image
+ # used 10.0 m from 2026-07-24 to the end of the V2.0 hospital known-map runs).
+ && sed -i 's|<max>3.5</max>|<max>12.0</max>|g' \
+      turtlebot3_gazebo/models/turtlebot3_waffle*/model.sdf \
+ # fail the build if upstream changed and the edit did not apply
+ && grep -q '<max>12.0</max>' turtlebot3_gazebo/models/turtlebot3_waffle/model.sdf \
+ # Camera off by default: nothing in TRAVIS reads the sim image (coverage is
+ # computed from the pose), and a 1080p/30 Hz render costs CPU. Build with
+ # --build-arg SIM_CAMERA=true to keep it.
+ && if [ "${SIM_CAMERA}" != "true" ]; then \
+      perl -0pi -e 's|<sensor name="camera".*?</sensor>||s' turtlebot3_gazebo/models/turtlebot3_waffle*/model.sdf \
+      && ! grep -q '<sensor name="camera"' turtlebot3_gazebo/models/turtlebot3_waffle/model.sdf; fi
+
+# pre-build turtlebot3_gazebo (C++; not volume-mounted, so bake it once here)
+RUN bash -c "source /opt/ros/jazzy/setup.bash && cd /sim_ws && \
+    colcon build --symlink-install --packages-select turtlebot3_gazebo"
+
+# all three world packages (live subtrees are volume-mounted over these at runtime)
+COPY --from=worlds aws-robomaker-small-warehouse-world-jazzy /sim_ws/src/aws_robomaker_small_warehouse_world_jazzy
+COPY --from=worlds aws-robomaker-small-house-world-jazzy     /sim_ws/src/aws_robomaker_small_house_world_jazzy
+COPY --from=worlds aws-robomaker-hospital-world-jazzy        /sim_ws/src/aws_robomaker_hospital_world_jazzy
+# COLCON_IGNORE only exists to keep a host colcon build away from these packages
+RUN rm -rf /sim_ws/src/*/COLCON_IGNORE /sim_ws/src/*/launch/__pycache__ \
+ && chown -R ubuntu:ubuntu /sim_ws
+
+WORKDIR /sim_ws
+RUN echo "source /opt/ros/jazzy/setup.bash" >> /home/ubuntu/.bashrc \
+ && echo "[ -f /sim_ws/install/setup.bash ] && source /sim_ws/install/setup.bash" >> /home/ubuntu/.bashrc

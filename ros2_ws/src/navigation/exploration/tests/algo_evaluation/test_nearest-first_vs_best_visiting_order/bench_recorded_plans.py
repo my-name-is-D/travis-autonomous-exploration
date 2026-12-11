@@ -197,7 +197,7 @@ def process_run(path: str) -> list[dict]:
 
 def main():
     zips = sorted(str(p) for p in RUNS_DIR.rglob("*.zip")
-                  if "v2.1" not in p.parts and p.name != "summary.zip")
+                  if p.name != "summary.zip")
     OUT.parent.mkdir(parents=True, exist_ok=True)
     rows = []
     with ProcessPoolExecutor(max_workers=4) as ex:

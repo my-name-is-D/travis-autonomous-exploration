@@ -1,0 +1,3 @@
+# The sim image takes nothing from the repo (the worlds come from the named
+# context `worlds`). Ignore everything so travis_runs (GBs) is never sent.
+*
