@@ -1,0 +1,12 @@
+world,mode,mid_path_ratio,starts,median_saving_at_stop_pct,min_saving_at_stop_pct,max_saving_at_stop_pct,median_saving_equal_coverage_pct,median_coverage_diff_pts,min_coverage_diff_pts,max_coverage_diff_pts,starts_where_best_drove_more,median_time_saving_pct,median_plan_time_added_s,meets_pass_line
+house_aws,known_map,0.75,10,4.99,-31.3,24.4,5.5,0.52,-3.32,2.69,3,4.3,-0.161,False
+house_aws,known_map,0.0,10,6.19,-0.7,17.6,6.2,-0.29,-1.87,0.8,1,6.2,-0.135,True
+house_aws,slam,0.75,10,-2.56,-17.0,32.0,-2.6,0.04,-2.36,4.34,5,-6.6,0.105,False
+house_aws,slam,0.0,10,2.44,-20.4,32.6,4.7,0.74,-2.12,4.35,4,0.7,0.041,False
+lab_ghent,known_map,0.75,10,9.61,-0.3,19.2,10.7,-0.32,-0.69,1.09,1,8.7,0.033,True
+lab_ghent,known_map,0.0,10,10.46,0.0,20.6,6.6,-0.46,-2.72,0.25,0,13.7,0.575,True
+lab_ghent,slam,0.75,10,-12.68,-259.7,20.1,-9.3,2.65,-0.14,22.58,8,-15.8,0.035,False
+lab_ghent,slam,0.0,10,3.96,-71.0,22.3,3.3,-0.2,-2.4,8.28,4,0.7,0.013,False
+hospital_aws,known_map,0.75,5,18.46,11.2,19.2,17.3,0.16,-1.07,0.7,0,17.2,6.348,True
+hospital_aws,known_map,0.0,4,11.92,7.7,13.9,10.2,-0.16,-0.39,0.07,0,10.5,3.595,True
+hospital_aws,slam,0.75,3,8.97,6.8,20.1,9.9,-0.56,-1.35,0.51,0,7.3,1.803,True

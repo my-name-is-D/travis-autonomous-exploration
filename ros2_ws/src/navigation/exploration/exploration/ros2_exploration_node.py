@@ -52,6 +52,7 @@ from exploration.explore_costmap_map import (
 )
 from exploration.execution_strategy import ExplorationSession
 from exploration.rotation_strategy import get_headings, RotationState
+from exploration.tour_order import TOUR_ORDERS
 from exploration import rviz_visualisation as rviz
 
 
@@ -113,6 +114,9 @@ class ExplorationNode(Node):
         self.declare_parameter('exploration.max_waypoints_per_plan', -1)  # -1 = auto-derive
         self.declare_parameter('exploration.replan_every_n_step', -1)  # <=0 = drain whole plan
         self.declare_parameter('exploration.mid_path_replan_ratio', 0.75)
+        # Visiting order of each plan's waypoints, per map mode (see tour_order.py): "nearest_first" or "whole_route_plan". Only the one matching the map source is used (see self._is_slam below).
+        self.declare_parameter('exploration.tour_order_known_map', 'whole_route_plan')
+        self.declare_parameter('exploration.tour_order_slam', 'nearest_first')
         self.declare_parameter('exploration.map_file_path', '')
         self.declare_parameter('exploration.map_yaml_path', '')
         # See-while-moving: mark the camera FOV continuously along the path and aim
@@ -282,6 +286,13 @@ class ExplorationNode(Node):
         self._is_slam: bool = not bool(map_path)
         # The planner needs the map source too: frontiers are unknown cells, which only a live /map can ever resolve. On a static map they are permanent voids, so plan_waypoints must ignore frontier gain entirely (scoring AND the stop test) or exploration can never complete. Injected before _init_session() below so the session is built with it.
         self._cfg['is_slam'] = self._is_slam
+        # Visiting order for this map mode. Validated here so a typo stops the node at start-up instead of at the first plan.
+        tour_param = 'exploration.tour_order_slam' if self._is_slam else 'exploration.tour_order_known_map'
+        tour_order = gp(tour_param).value
+        if tour_order not in TOUR_ORDERS:
+            raise ValueError(f'{tour_param} must be one of {TOUR_ORDERS}, got {tour_order!r}')
+        self._cfg['tour_order'] = tour_order
+        self.get_logger().info(f'Visiting order: {tour_order} (from {tour_param})')
         if map_path:
             yaml_path = gp('exploration.map_yaml_path').value
             self.get_logger().info(f'Loading static map from {map_path}')

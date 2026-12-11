@@ -32,7 +32,19 @@ fi
 # The three commands, run from $SYS_DIR inside the container.
 NAV2_CMD='./run_with_log.sh nav2 ros2 launch nav2 nav2.launch.py robot:=turtle3'
 
-RECORDER_CMD="ros2 run exploration recorder.py \
+# Code version, read HERE on the host: the container mounts only ros2_ws/src, so git (and the repo's .git) is not visible inside it. Passed to the recorder as env vars and written into meta.yaml. "Uncommitted" lists every changed or untracked file git does not ignore (run data under travis_runs/ is ignored, so it never counts).
+REPO_DIR=$(git -C "$(dirname "$0")" rev-parse --show-toplevel 2>/dev/null || true)
+GIT_COMMIT=unknown GIT_UNCOMMITTED=unknown
+if [[ -n "$REPO_DIR" ]]; then
+    GIT_COMMIT=$(git -C "$REPO_DIR" rev-parse HEAD 2>/dev/null || echo unknown)
+    GIT_UNCOMMITTED=$(git -C "$REPO_DIR" status --porcelain 2>/dev/null | sed 's/^...//' | paste -sd ';' - || echo unknown)
+fi
+if [[ -n "$GIT_UNCOMMITTED" && "$GIT_UNCOMMITTED" != unknown ]]; then
+    echo "warning: uncommitted changes; this run will be flagged in meta.yaml (code_version.uncommitted_files)." >&2
+fi
+CODE_ENV="EXPLORATION_GIT_COMMIT=$(printf %q "$GIT_COMMIT") EXPLORATION_GIT_UNCOMMITTED=$(printf %q "$GIT_UNCOMMITTED")"
+
+RECORDER_CMD="${CODE_ENV} ros2 run exploration recorder.py \
     --config ${CONFIG} --mode ${MODE} \
     --ros-args -p use_sim_time:=true \
                -p lidar.scan_topic:=/panoramic/scan \

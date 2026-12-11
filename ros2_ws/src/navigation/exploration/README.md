@@ -11,6 +11,7 @@ exploration/          ← core logic
     explore_costmap_map.py      planning engine (pure Python, no ROS)
     execution_strategy.py       session state across plan cycles (pure Python, no ROS)
     rotation_strategy.py        heading order + rotation stop (pure Python, no ROS)
+    tour_order.py               whole-route visiting order of a plan (pure Python, no ROS)
     ros2_exploration_node.py    ROS2 node: state machine + Nav2 action clients
     rviz_visualisation.py       RViz marker/overlay builders
 
@@ -30,12 +31,14 @@ tests/                ← demos, evaluation tools, pytest tests
     test_navigation_exploration_execution_strategy.py
     test_navigation_exploration_rotation_strategy.py
     test_navigation_exploration_node_status_handling.py
+    test_navigation_exploration_tour_order.py
     test_integration_navigation_exploration_explore_costmap_map.py
 
     algo_evaluation/  ← offline A/B harnesses that justify the current defaults logic choices
         benchmark_waypoint_scoring.py, scoring_variants.py
         test_see_while_moving.py, test_heading_travel.py, test_replan_N.py
         test_midpath_replan_ratio.py, test_FOV_visited_candidates.py
+        test_nearest-first_vs_best_visiting_order/   (benchmarks + decision_sheet.md)
 
     system/           ← L3 end-to-end simulator runs (see tests/system/README.md)
         recorder.py, manual_exploration.py, evaluate_run.py
@@ -69,7 +72,11 @@ The planning engine. This is the largest and most important file in the package.
 
 5. **Heading computation** - `compute_headings_for_waypoint(candidate, coverage_cells, fov_deg, increment_deg)` finds the minimum set of camera headings that covers all cells visible from a waypoint. This avoids a full 360° sweep at every position.
 
-6. **TSP ordering** - `nearest_neighbor_order(waypoints, map_data, ...)` orders the selected waypoints using a nearest-neighbour heuristic on BFS (navigable-path) distance, not Euclidean distance. This prevents the robot from being sent across a wall.
+6. **Visiting order** - the config value `tour_order` picks one of two orders, both on wall-aware navigable-path distance (Dijkstra), not Euclidean distance, so the robot is never sent across a wall:
+   - `"nearest_first"`: `nearest_neighbor_order(waypoints, map_data, ...)` always takes the closest unvisited waypoint next. Fast, but greedy.
+   - `"whole_route_plan"`: `whole_route_plan_order(...)` orders them so the whole route is short (`tour_order.py`: exact up to 10 waypoints, improved nearest-first above). Never longer than nearest-first, but slower to compute: up to about 6 s per plan in a building of more than 1000 m^2.
+
+   The node sets `tour_order` from `tour_order_known_map` (default `whole_route_plan`) or `tour_order_slam` (default `nearest_first`). See `docs/exploration_V2.1_overview.md`.
 
 7. **Top-level planner** - `plan_waypoints(map_data, config, robot_x, robot_y, visited_candidates)` runs the full pipeline (2-6 above) and returns an ordered `Waypoint` list, the current coverage ratio, a `no_frontiers` flag, and per-candidate records for logging.
 
@@ -521,6 +528,18 @@ pytest tests/test_navigation_exploration_rotation_strategy.py \
 
 ---
 
+### `test_navigation_exploration_tour_order.py` - 241 unit tests
+
+Unit tests for the visiting order (`tour_order.py`, `whole_route_plan_order`, and the `tour_order` option of `plan_waypoints`). Small synthetic distance matrices and open maps only.
+
+| Class | Tests | What is verified |
+|---|---|---|
+| `TestWholeRouteOrderSolver` | 233 | Exact search equals brute force (1 to 8 waypoints); never longer than nearest-first and always a permutation (up to 80); the search above 10 waypoints is within 5 % of the optimum; unchanged when nearest-first is already best; deterministic |
+| `TestWholeRoutePlanOrder` | 5 | On a map, the route can start at a waypoint that is not the nearest and is shorter; same waypoints and coordinates as nearest-first; falls back to nearest-first with fewer than 3 waypoints or no robot position |
+| `TestPlanWaypointsTourOrder` | 3 | Default is nearest-first (behaviour unchanged); an unknown value raises `ValueError`; `whole_route_plan` changes only the order |
+
+---
+
 ### `test_integration_navigation_exploration_explore_costmap_map.py` - 6 integration tests
 
 End-to-end simulation tests that run the full plan → travel → observe loop on the real lab map. These are slow (30 s – 3 min each) because they execute the complete planning pipeline for every waypoint. Run them with `-s` to see per-cycle progress output.
@@ -555,6 +574,7 @@ writes plots/CSVs next to itself. Re-run one when you want to revisit its decisi
 | `test_heading_travel.py` | Does minimising heading *count* ignore angular *travel*? | Min-travel ordering in `get_headings`; −12.6% travel on `lab_ghent` |
 | `test_replan_N.py` | Drain the whole plan, or replan every N arrivals under SLAM? | `replan_every_n_step: 2` (SLAM-gated) |
 | `test_midpath_replan_ratio.py` | What should the hardcoded 0.5 divert ratio be? | `mid_path_replan_ratio: 0.75` |
+| `test_nearest-first_vs_best_visiting_order/` | Should the whole route be ordered instead of always taking the nearest waypoint? | `tour_order_known_map: whole_route_plan`, `tour_order_slam: nearest_first` (see its `tour_order/decision_sheet.md`) |
 | `test_FOV_visited_candidates.py` | Can the wall-blind Euclidean visited-disc be removed? | Yes, replaced by FOV/occlusion-aware `covered_mask` marking |
 | `benchmark_waypoint_scoring.py` + `scoring_variants.py` | How do scoring-function changes compare on fixed maps? | Identified the uniform-cost BFS distance as ~100% of plan time → Dijkstra swap |
 

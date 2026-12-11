@@ -73,7 +73,9 @@ Each run produces one self-contained folder under `run.out_dir`:
     covered_mask_final.npy   + covered_mask_meta.yaml (resolution/origin)
     map_final.npy            + map_meta.yaml (last /map seen, if published)
     maps_completion/         per-plan-cycle covered_mask + /map snapshots (.npy)
-    meta.yaml                scene/mode/time_source/params
+    meta.yaml                scene/mode/time_source/params, code_version (commit +
+                             uncommitted files), exploration_parameters and
+                             tour_order_in_use (read from the running node)
     bag/                     full ros2 bag (fallback ground truth)
     logs/                    per-process console + rcl logs, if launched via
                              run_with_log.sh (see "Separated logs")
