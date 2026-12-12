@@ -76,7 +76,7 @@ The planning engine. This is the largest and most important file in the package.
    - `"nearest_first"`: `nearest_neighbor_order(waypoints, map_data, ...)` always takes the closest unvisited waypoint next. Fast, but greedy.
    - `"whole_route_plan"`: `whole_route_plan_order(...)` orders them so the whole route is short (`tour_order.py`: exact up to 10 waypoints, improved nearest-first above). Never longer than nearest-first, but slower to compute: up to about 6 s per plan in a building of more than 1000 m^2.
 
-   The node sets `tour_order` from `tour_order_known_map` (default `whole_route_plan`) or `tour_order_slam` (default `nearest_first`). See `docs/exploration_V2.1_overview.md`.
+   The node sets `tour_order` from `tour_order_known_map` (default `nearest_first`) or `tour_order_slam` (default `nearest_first`). See `docs/exploration_V2.1_overview.md`.
 
 7. **Top-level planner** - `plan_waypoints(map_data, config, robot_x, robot_y, visited_candidates)` runs the full pipeline (2-6 above) and returns an ordered `Waypoint` list, the current coverage ratio, a `no_frontiers` flag, and per-candidate records for logging.
 
@@ -574,7 +574,7 @@ writes plots/CSVs next to itself. Re-run one when you want to revisit its decisi
 | `test_heading_travel.py` | Does minimising heading *count* ignore angular *travel*? | Min-travel ordering in `get_headings`; −12.6% travel on `lab_ghent` |
 | `test_replan_N.py` | Drain the whole plan, or replan every N arrivals under SLAM? | `replan_every_n_step: 2` (SLAM-gated) |
 | `test_midpath_replan_ratio.py` | What should the hardcoded 0.5 divert ratio be? | `mid_path_replan_ratio: 0.75` |
-| `test_nearest-first_vs_best_visiting_order/` | Should the whole route be ordered instead of always taking the nearest waypoint? | `tour_order_known_map: whole_route_plan`, `tour_order_slam: nearest_first` (see its `tour_order/decision_sheet.md`) |
+| `test_nearest-first_vs_best_visiting_order/` | Should the whole route be ordered instead of always taking the nearest waypoint? | Offline: `whole_route_plan` on known maps (see its `tour_order/decision_sheet.md`). Default kept at `nearest_first` in both modes after the Gazebo house runs, see `docs/exploration_V2.1_overview.md` |
 | `test_FOV_visited_candidates.py` | Can the wall-blind Euclidean visited-disc be removed? | Yes, replaced by FOV/occlusion-aware `covered_mask` marking |
 | `benchmark_waypoint_scoring.py` + `scoring_variants.py` | How do scoring-function changes compare on fixed maps? | Identified the uniform-cost BFS distance as ~100% of plan time → Dijkstra swap |
 

@@ -50,7 +50,10 @@ RECORDER_CMD="${CODE_ENV} ros2 run exploration recorder.py \
                -p lidar.scan_topic:=/panoramic/scan \
                -p lidar.base_frame:=base_footprint"
 
-EXPLORE_CMD='./run_with_log.sh exploration ros2 launch exploration exploration.launch.py'
+# TurtleBot3 Nav2 params for the exploration node too: it forwards their costmap
+# inflation (0.4 m) to the planner. Without this it reads the MiR file (0.6 m).
+TB3_NAV2_PARAMS=/ros2_ws/install/nav2/share/nav2/config/nav2_turtle3_jazzy_params.yaml
+EXPLORE_CMD="./run_with_log.sh exploration ros2 launch exploration exploration.launch.py nav2_params:=${TB3_NAV2_PARAMS}"
 
 # Wrap a command so it: attaches to the container with an interactive login shell (so ~/.bashrc sources ROS), cds to the system-test dir, optionally sleeps, runs the command, then drops to an interactive prompt so the window stays open (and you can Ctrl-C / inspect) instead of closing when the process exits.
 container_cmd() {

@@ -33,7 +33,7 @@ sys.path.insert(0, str(PKG))
 from exploration.explore_costmap_map import _snap_to_navigable, build_map_data, navigable_distance_matrix, world_to_pixel  # noqa: E402
 from exploration import tour_order as T  # noqa: E402
 
-PLANNER_INFLATION_M = 0.6
+PLANNER_INFLATION_M = 0.6   # what the RECORDED runs planned with (MiR params default of exploration.launch.py); keep it, it reproduces them
 OUT = RESULTS / "recorded_plans.csv"
 BIG = 1e8
 SNAP_PX = 3.0      # logged x/y have 3 decimals; a stop can round 1-2 cells into the inflation band

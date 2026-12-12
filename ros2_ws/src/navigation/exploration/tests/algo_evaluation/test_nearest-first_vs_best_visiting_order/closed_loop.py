@@ -8,7 +8,8 @@ the session's mid-path diversion check -> arrival look at the requested yaw (wor
 within Nav2's yaw tolerance) -> on_arrive. SLAM: replan every 2 arrivals, no-progress
 stop after 3 low-gain arrivals, completion when no frontiers and ratio >= 0.90. Known
 map: drain the whole plan, completion on coverage. Parameters come from the production
-YAML (config/exploration_system_parameters.yaml), planner inflation 0.6 m.
+YAML (config/exploration_system_parameters.yaml), planner inflation from the TurtleBot3
+Nav2 params (0.4 m; results produced before 2026-12-11 used 0.6 m, the MiR value).
 
 The ONLY difference between the two order arms is the planner config value tour_order,
 set exactly as the node sets it: "nearest_first" (production nearest_neighbor_order) or
@@ -35,7 +36,7 @@ import yaml
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from paths import PKG, WORLDS  # noqa: E402
+from paths import PKG, WORLDS, tb3_inflation_m  # noqa: E402
 
 sys.path.insert(0, str(PKG))
 sys.path.insert(0, str(PKG / "tests"))
@@ -53,7 +54,7 @@ from test_see_while_moving import _cast_fov  # noqa: E402  (independent scorer, 
 
 
 CONFIG_YAML = PKG / "config" / "exploration_system_parameters.yaml"
-PLANNER_INFLATION_M = 0.6
+PLANNER_INFLATION_M = tb3_inflation_m()   # 0.4 m, as a TurtleBot3 run forwards it to the planner
 LIDAR_RANGE_M = 12.0
 LIDAR_RAYS = 720
 MAP_UPDATE_EVERY_M = 1.5

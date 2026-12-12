@@ -115,7 +115,7 @@ class ExplorationNode(Node):
         self.declare_parameter('exploration.replan_every_n_step', -1)  # <=0 = drain whole plan
         self.declare_parameter('exploration.mid_path_replan_ratio', 0.75)
         # Visiting order of each plan's waypoints, per map mode (see tour_order.py): "nearest_first" or "whole_route_plan". Only the one matching the map source is used (see self._is_slam below).
-        self.declare_parameter('exploration.tour_order_known_map', 'whole_route_plan')
+        self.declare_parameter('exploration.tour_order_known_map', 'nearest_first')
         self.declare_parameter('exploration.tour_order_slam', 'nearest_first')
         self.declare_parameter('exploration.map_file_path', '')
         self.declare_parameter('exploration.map_yaml_path', '')

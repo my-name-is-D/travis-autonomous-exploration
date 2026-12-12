@@ -43,6 +43,9 @@ services:
       - ../AWS_gazebo_worlds/aws-robomaker-small-warehouse-world-jazzy/launch:/sim_ws/src/aws_robomaker_small_warehouse_world_jazzy/launch
       - ../AWS_gazebo_worlds/aws-robomaker-small-warehouse-world-jazzy/params:/sim_ws/src/aws_robomaker_small_warehouse_world_jazzy/params
       - ../AWS_gazebo_worlds/aws-robomaker-small-house-world-jazzy/worlds:/sim_ws/src/aws_robomaker_small_house_world_jazzy/worlds
+      # House: serve small_house_static.world (furniture static as declared; ~6x faster, same scans)
+      # in place of the original small_house.world, which stays untouched. Remove this line to go back.
+      - ../AWS_gazebo_worlds/aws-robomaker-small-house-world-jazzy/worlds/small_house_static.world:/sim_ws/src/aws_robomaker_small_house_world_jazzy/worlds/small_house.world:ro
       - ../AWS_gazebo_worlds/aws-robomaker-small-house-world-jazzy/models:/sim_ws/src/aws_robomaker_small_house_world_jazzy/models
       - ../AWS_gazebo_worlds/aws-robomaker-small-house-world-jazzy/launch:/sim_ws/src/aws_robomaker_small_house_world_jazzy/launch
       - ../AWS_gazebo_worlds/aws-robomaker-small-house-world-jazzy/params:/sim_ws/src/aws_robomaker_small_house_world_jazzy/params

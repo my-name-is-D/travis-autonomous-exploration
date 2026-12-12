@@ -13,3 +13,12 @@ ASSETS = REPO_ROOT / "assets"
 WORLDS = HERE / "data" / "worlds"                         # ground-truth maps extracted by extract_worlds.py
 RESULTS = HERE / "tour_order"                             # CSVs, run logs, figures and decision_sheet.md
 MANIFEST = HERE / "manifest_recorded_runs.csv"
+TB3_NAV2_PARAMS = PKG.parent / "nav2" / "config" / "nav2_turtle3_jazzy_params.yaml"  # TurtleBot3 sim Nav2 params
+
+
+def tb3_inflation_m() -> float:
+    """Planner inflation of a TurtleBot3 run: the TB3 global costmap inflation_radius,
+    the value exploration.launch.py forwards to the node when given these Nav2 params."""
+    import yaml
+    y = yaml.safe_load(open(TB3_NAV2_PARAMS))
+    return float(y["global_costmap"]["global_costmap"]["ros__parameters"]["inflation_layer"]["inflation_radius"])
