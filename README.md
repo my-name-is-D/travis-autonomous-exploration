@@ -1,6 +1,6 @@
 # Travis exploration
 
-[![Version 2.0](https://img.shields.io/badge/version-2.0-blue)](docs/exploration_V2.0_overview.md)
+[![Version 2.1](https://img.shields.io/badge/version-2.1-blue)](docs/exploration_V2.1_overview.md)
 [![Licence: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/licence-PolyForm%20Noncommercial%201.0.0-lightgrey)](LICENSE)
 
 [![ROS 2: Jazzy](https://img.shields.io/badge/ROS%202-Jazzy-22314E?logo=ros&logoColor=white)](https://docs.ros.org/en/jazzy/)
@@ -48,7 +48,7 @@ The robot front-loads the work: in the house it reaches half its final coverage 
 
 **This repo is for you if** you need a robot to autonomously observe an indoor space with a camera, want a Nav2-based exploration you can run in simulation and on a real MiR250, or want a tested, measured baseline to compare your own exploration strategy against.
 
-Further reading: [V2.0 conceptual overview](docs/exploration_V2.0_overview.md), [results report](docs/exploration_system_results_and_explanation/Report_exploration.md), [exploration package README](ros2_ws/src/navigation/exploration/README.md).
+Further reading: [V2.0 conceptual overview](docs/exploration_V2.0_overview.md), [V2.1 changes: visiting order](docs/exploration_V2.1_overview.md), [results report](docs/exploration_system_results_and_explanation/Report_exploration.md), [exploration package README](ros2_ws/src/navigation/exploration/README.md).
 
 ## Table of contents
 

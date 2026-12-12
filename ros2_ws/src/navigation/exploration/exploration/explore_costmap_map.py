@@ -32,7 +32,7 @@ Under SLAM no_frontiers stays False until the map is discovered, so the robot ne
 Coverage ratio denominator = achievable_cells (union of all candidate coverage visibility). Cells behind walls are excluded automatically.
 
 Robot position in planning:
-    plan_waypoints() accepts (robot_x, robot_y). The position is used to set the TSP start: the first waypoint is always the one nearest to the robot.
+    plan_waypoints() accepts (robot_x, robot_y). The position is the start of the visiting order (config `tour_order`): with "nearest_first" the first waypoint is always the one nearest to the robot; with "whole_route_plan" it is the start of the shortest whole route found, which may begin elsewhere (see tour_order.py).
     Additionally, covered_mask encodes everything the robot has already observed; on each re-plan, cells in covered_mask have zero gain and are naturally skipped.
 """
 from __future__ import annotations
@@ -48,6 +48,8 @@ from PIL import Image
 from scipy.ndimage import distance_transform_edt, label as ndlabel, maximum_filter
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import dijkstra as _sp_dijkstra
+
+from exploration.tour_order import NEAREST_FIRST, TOUR_ORDERS, WHOLE_ROUTE_PLAN, whole_route_order
 
 
 class CoverageWarning(UserWarning):
@@ -942,7 +944,11 @@ def nearest_neighbor_order(
     robot_x: float | None = None,
     robot_y: float | None = None,
 ) -> list[Waypoint]:
-    """Order selected waypoints with geodesic nearest-neighbour TSP.
+    """Order selected waypoints with geodesic nearest-neighbour TSP (tour_order "nearest_first").
+
+    The alternative is whole_route_plan_order. tour_order.nearest_first is the same greedy
+    rule on a precomputed distance matrix, kept separate because this function's own
+    per-step searches are the long-standing default and are deliberately left unchanged.
 
     Uses navigable-path (Dijkstra) distance instead of Euclidean distance so that
     waypoints on the far side of a wall are not mistakenly treated as "close".
@@ -1006,16 +1012,81 @@ def nearest_neighbor_order(
         order.append(nxt)
         unvisited.remove(nxt)
 
-    # Headings are intentionally left empty here: plan_waypoints fills them once with the
-    # configured fov/increment. Computing them here too (with defaults) would just ben 
-    # overwritten, and no other caller reads nearest_neighbor_order's headings.
+    return _ordered_waypoints(waypoints_px, order, map_data)
+
+
+def _ordered_waypoints(
+    waypoints_px: list[tuple[int, int]],
+    order: list[int],
+    map_data: MapData,
+) -> list[Waypoint]:
+    """Waypoints in the given order (indices into waypoints_px), with world coordinates.
+
+    Shared by both visiting orders. Headings are intentionally left empty here: plan_waypoints
+    fills them once with the configured fov/increment. Computing them here too (with defaults)
+    would just be overwritten, and no other caller reads the order functions' headings.
+    """
+    H = map_data.pgm_array.shape[0]
     result = []
     for idx in order:
         col, row = waypoints_px[idx]
-        x, y = world_pts[idx]
+        x, y = pixel_to_world(col, row, map_data.resolution, map_data.origin_x, map_data.origin_y, H)
         result.append(Waypoint(x=x, y=y, col=col, row=row))
-
     return result
+
+
+_UNREACHABLE_COST = 1e9     # finite stand-in for "no path", so the route search still terminates
+
+
+def navigable_distance_matrix(
+    map_data: MapData,
+    start_px: tuple[int, int],
+    waypoints_px: list[tuple[int, int]],
+) -> list[list[float]]:
+    """Wall-aware distances (pixels) over [start] + waypoints, for tour_order.
+
+    Row/column 0 is the robot start, row/column k the waypoint waypoints_px[k-1]. Each row
+    is one navigable_distance_map, so the start gets the same inflation-band snap as in
+    nearest_neighbor_order. Unreachable pairs get _UNREACHABLE_COST. The waypoint block is
+    symmetrised: it is symmetric up to float rounding on the undirected grid graph, and the
+    route search relies on exact symmetry.
+    """
+    pts = [tuple(start_px)] + [tuple(w) for w in waypoints_px]
+    n = len(pts)
+    D = [[0.0] * n for _ in range(n)]
+    for i, (c, r) in enumerate(pts):
+        dm = navigable_distance_map(map_data.navigable_mask, c, r, map_data.inflation_px)
+        for j, (cj, rj) in enumerate(pts):
+            d = float(dm[rj, cj])
+            D[i][j] = d if math.isfinite(d) else _UNREACHABLE_COST
+    for i in range(1, n):
+        for j in range(i + 1, n):
+            D[i][j] = D[j][i] = 0.5 * (D[i][j] + D[j][i])
+    return D
+
+
+def whole_route_plan_order(
+    waypoints_px: list[tuple[int, int]],
+    map_data: MapData,
+    visibility: dict[tuple[int, int], tuple[set, set]],
+    robot_x: float | None = None,
+    robot_y: float | None = None,
+) -> list[Waypoint]:
+    """Order selected waypoints so the whole route is short (tour_order "whole_route_plan").
+
+    Same inputs and output as nearest_neighbor_order; only the order differs. See
+    tour_order.py for the search and its guarantee (not longer than nearest-first).
+    Without a robot position, or with fewer than 3 waypoints, it returns
+    nearest_neighbor_order's result unchanged, exactly as evaluated.
+    """
+    if robot_x is None or robot_y is None or len(waypoints_px) < 3:
+        return nearest_neighbor_order(waypoints_px, map_data, visibility, robot_x, robot_y)
+    H = map_data.pgm_array.shape[0]
+    start = world_to_pixel(robot_x, robot_y, map_data.resolution,
+                           map_data.origin_x, map_data.origin_y, H)
+    D = navigable_distance_matrix(map_data, start, waypoints_px)
+    order = whole_route_order(D, list(range(1, len(waypoints_px) + 1)))     # matrix index k = waypoint k-1
+    return _ordered_waypoints(waypoints_px, [k - 1 for k in order], map_data)
 
 
 #--------------------------------------------------------------------------
@@ -1059,6 +1130,9 @@ def plan_waypoints(
             coverage_weight                (float, beta)
             exploration_completion_threshold (float)
             planner_coverage_warning_threshold (float)
+            tour_order                     ("nearest_first" | "whole_route_plan", default
+                                            "nearest_first"; the node fills it from
+                                            tour_order_known_map / tour_order_slam)
         lidar section:
             num_rays                       (int, planning scan resolution)
 
@@ -1068,9 +1142,9 @@ def plan_waypoints(
                    cells already in covered_mask have zero coverage_gain and are
                    naturally excluded from the new plan.
         config:    Flat dict of parameters (see above).
-        robot_x, robot_y: Current robot world position (metres). Used to set the
-                   TSP start so the first waypoint is always the nearest one.
-                   Pass None to fall back to bottom-left ordering.
+        robot_x, robot_y: Current robot world position (metres). Start of the visiting
+                   order (see config tour_order). Pass None to fall back to bottom-left
+                   nearest-first ordering.
         visited_candidates: Set of (col, row) pixel positions to EXCLUDE from planning.
                    The caller (ExplorationSession) passes the UNION of two distinct facts
                    it deliberately stores separately:
@@ -1113,6 +1187,10 @@ def plan_waypoints(
     min_frontier_cells: int = config.get("min_frontier_cells", 0)
     # Map source. Frontiers are UNKNOWN cells, which only a live SLAM map can ever resolve. A static known map keeps its unknown voids forever (wall interiors, outside the building), so frontier gain there is both unachievable and meaningless: it can never reach zero, which would make the completion gate unsatisfiable, and it would attract waypoints to voids that can never be observed. In known-map mode we therefore ignore frontiers entirely and explore on pure coverage (the behaviour this module's header always described but never enforced for real maps).
     is_slam: bool = bool(config.get("is_slam", True))
+    # Visiting order of the selected waypoints (tour_order.py). Checked up front so a typo fails at the first plan, not silently falls back.
+    tour_order: str = config.get("tour_order", NEAREST_FIRST)
+    if tour_order not in TOUR_ORDERS:
+        raise ValueError(f"tour_order must be one of {TOUR_ORDERS}, got {tour_order!r}")
 
     sampling_step_px = max(1, int(sampling_step_m / map_data.resolution))
     max_range_px = max(1, int(max_range_m / map_data.resolution))
@@ -1195,7 +1273,10 @@ def plan_waypoints(
     if no_frontiers and current_ratio >= completion_threshold:
         return [], current_ratio, no_frontiers, candidate_records
 
-    waypoints = nearest_neighbor_order(selected_px, map_data, vis, robot_x, robot_y)
+    if tour_order == WHOLE_ROUTE_PLAN:
+        waypoints = whole_route_plan_order(selected_px, map_data, vis, robot_x, robot_y)
+    else:
+        waypoints = nearest_neighbor_order(selected_px, map_data, vis, robot_x, robot_y)
 
     # Populate diagnostic fields on each waypoint from candidate_records
     records_by_pos = {(r["col"], r["row"]): r for r in candidate_records}

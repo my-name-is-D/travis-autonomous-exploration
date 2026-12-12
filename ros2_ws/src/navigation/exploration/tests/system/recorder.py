@@ -211,6 +211,38 @@ def _next_run_index(out_dir: Path, scene: str, mode: str) -> int:
     return (max(indices) + 1) if indices else 1
 
 
+def _code_version() -> dict:
+    """Which code this run executes, for meta.yaml: commit and uncommitted files.
+
+    Read with git when the repo is visible (recorder started on the host). Inside the
+    Docker container only ros2_ws/src is mounted, so git cannot see the repo; there
+    launch_run.sh reads it on the host and passes EXPLORATION_GIT_COMMIT /
+    EXPLORATION_GIT_UNCOMMITTED (';'-separated paths). `uncommitted` True means the run
+    is not reproducible from the commit alone; None means unknown. Never raises.
+    """
+    here = Path(__file__).resolve().parent
+    try:
+        commit = subprocess.run(["git", "-C", str(here), "rev-parse", "HEAD"],
+                                capture_output=True, text=True, timeout=10)
+        status = subprocess.run(["git", "-C", str(here), "status", "--porcelain"],
+                                capture_output=True, text=True, timeout=30)
+        if commit.returncode == 0 and status.returncode == 0:
+            files = [line[3:] for line in status.stdout.splitlines() if line.strip()]
+            return {"source": "git", "commit": commit.stdout.strip(),
+                    "uncommitted": bool(files), "uncommitted_files": files}
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    commit = os.environ.get("EXPLORATION_GIT_COMMIT", "unknown")
+    raw = os.environ.get("EXPLORATION_GIT_UNCOMMITTED", "unknown")
+    if commit == "unknown":
+        return {"source": "unavailable", "commit": "unknown",
+                "uncommitted": None, "uncommitted_files": []}
+    files = [] if raw in ("", "unknown") else raw.split(";")
+    return {"source": "launch_run.sh (host)", "commit": commit,
+            "uncommitted": None if raw == "unknown" else bool(files),
+            "uncommitted_files": files}
+
+
 def _grid_to_meta(msg: OccupancyGrid) -> dict:
     return {
         "resolution": float(msg.info.resolution),
@@ -327,6 +359,9 @@ class ExplorationRecorder(Node):
 
         # Set by _save_slam_map on a successful SLAM save, then appended to meta.yaml at shutdown so the run records which map it produced (source.txt in the map folder is the same link in the other direction).
         self._saved_map_dir: str = ""
+        # Exploration-node parameters, asked once the node is alive (first status message), so meta.yaml holds the values that actually ran (visiting order included), not a YAML file that may differ from them.
+        self._param_client = None
+        self._params_recorded: bool = False
 
         self._drops: list[subprocess.Popen] = []   # topic_tools drop children
         self._files: dict[str, object] = {}
@@ -428,6 +463,8 @@ class ExplorationRecorder(Node):
             data = json.loads(msg.data)
         except ValueError:
             return
+        if self._param_client is None:
+            self._request_exploration_params()   # the node publishes status, so it is up
         state = data.get("state")
         # A transition into PLANNING marks a new planning cycle.
         if state == "PLANNING" and self._last_state != "PLANNING":
@@ -675,9 +712,55 @@ class ExplorationRecorder(Node):
             "color_encoding": "jpeg",
             "color_msg_type": "sensor_msgs/msg/CompressedImage",
             "depth_msg_type": "sensor_msgs/msg/Image",
+            # Which code ran (commit + uncommitted files). The exploration node's own
+            # parameters are appended later, see _request_exploration_params.
+            "code_version": _code_version(),
         }
         (self.run_dir / "meta.yaml").write_text(
             yaml.safe_dump(meta, sort_keys=False))
+
+    EXPLORATION_NODE = "/exploration_node"   # name set in exploration.launch.py
+
+    def _request_exploration_params(self) -> None:
+        """Ask the exploration node for all its parameters, asynchronously, and append
+        them to meta.yaml as exploration_parameters, plus tour_order_in_use: the visiting
+        order the node applies, chosen exactly as the node does (map file given = known
+        map, else SLAM). Callbacks only, so the recorder's spin is never blocked."""
+        from rclpy.parameter import parameter_value_to_python
+        from rclpy.parameter_client import AsyncParameterClient
+        self._param_client = AsyncParameterClient(self, self.EXPLORATION_NODE)
+
+        def on_values(names, fut):
+            try:
+                values = [parameter_value_to_python(v) for v in fut.result().values]
+                # Array parameters can come back as array.array, which YAML cannot dump.
+                values = [list(v) if hasattr(v, "__iter__") and not isinstance(v, str) else v
+                          for v in values]
+            except Exception as e:  # noqa: BLE001  (recording must never crash the run)
+                self.get_logger().warn(f"Could not read exploration parameters: {e}")
+                return
+            params = dict(zip(names, values))
+            slam = not params.get("exploration.map_file_path")
+            key = "exploration.tour_order_slam" if slam else "exploration.tour_order_known_map"
+            self._append_meta({
+                "tour_order_in_use": params.get(key, "not declared (code before V2.1)"),
+                "exploration_parameters": params,
+            })
+            self._params_recorded = True
+            self.get_logger().info(
+                f"Recorded {len(params)} exploration parameters "
+                f"(tour_order_in_use={params.get(key)!r})")
+
+        def on_names(fut):
+            try:
+                names = sorted(fut.result().result.names)
+            except Exception as e:  # noqa: BLE001
+                self.get_logger().warn(f"Could not list exploration parameters: {e}")
+                return
+            self._param_client.get_parameters(names).add_done_callback(
+                lambda f: on_values(names, f))
+
+        self._param_client.list_parameters().add_done_callback(on_names)
 
     def _append_meta(self, extra: dict) -> None:
         """Merge extra keys into the already-written meta.yaml.
@@ -770,6 +853,10 @@ class ExplorationRecorder(Node):
     # Shutdown
     def finalize(self) -> None:
         """Write the final covered_mask + map (with their grid meta) and close."""
+        if not self._params_recorded:
+            # Explicit, so a missing record is never mistaken for a default setting.
+            self._append_meta({"tour_order_in_use": "unknown",
+                               "exploration_parameters": "not received from the exploration node"})
         if self._latest_covered_mask is not None:
             arr, meta = self._latest_covered_mask
             np.save(self.run_dir / "covered_mask_final.npy", arr)

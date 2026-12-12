@@ -1,0 +1,7 @@
+scene,mode,plans,skipped,stops_median,stops_max,planned_m_nearest_first,planned_m_best,total_saving_pct,median_saving_pct,max_saving_pct,plans_with_no_gain,first_two_stops_change,recorded_equals_nearest_first,stops_snapped,max_order_time_s
+hospital,slam,123,0,14,186,16079.8,15154.6,5.8,3.6,24.8,6,82,121,19,4.1223
+hospital_aws,known_map,146,0,57.0,153,41219.4,35593.8,13.6,9.8,23.5,8,81,127,140,6.0785
+house_aws,known_map,20,0,8.5,11,718.6,637.2,11.3,11.8,16.3,2,11,7,0,0.0211
+house_aws,slam,64,0,6.0,11,1862.8,1773.0,4.8,3.2,17.0,23,36,64,2,0.0228
+lab_ghent,known_map,20,0,16.0,34,1012.5,927.3,8.4,6.0,16.0,5,7,19,0,0.2318
+lab_ghent,slam,36,3,9.5,15,1480.3,1348.4,8.9,5.4,20.2,9,18,33,9,0.0444

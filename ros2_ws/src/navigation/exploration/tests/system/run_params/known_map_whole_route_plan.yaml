@@ -1,0 +1,8 @@
+# System-test arm (V2.1 visiting-order comparison, known map).
+# Loaded by run_headless.sh as the last --params-file, so only these values differ from
+# config/exploration_system_parameters.yaml. The recorder saves every exploration
+# parameter in meta.yaml, so each run documents the arm it ran.
+exploration_node:
+  ros__parameters:
+    exploration.tour_order_known_map: "whole_route_plan"
+    exploration.mid_path_replan_ratio: 0.0   # no mid-path diversion: the planned order is driven as planned

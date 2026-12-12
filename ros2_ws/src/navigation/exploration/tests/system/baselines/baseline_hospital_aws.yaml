@@ -45,7 +45,7 @@ slam:
     coverage_tolerance_abs: 0.02
   baseline:
     source: manual_exploration
-    run_folder: runs/hospital_aws_slam_run2_20260724_123431
+    run_folder: baselines_runs/hospital_aws_slam_baseline.zip
     final_coverage: 0.8668
     covered_area_m2: 1046.61
     navigable_area_m2: 1170.95

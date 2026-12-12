@@ -73,7 +73,9 @@ Each run produces one self-contained folder under `run.out_dir`:
     covered_mask_final.npy   + covered_mask_meta.yaml (resolution/origin)
     map_final.npy            + map_meta.yaml (last /map seen, if published)
     maps_completion/         per-plan-cycle covered_mask + /map snapshots (.npy)
-    meta.yaml                scene/mode/time_source/params
+    meta.yaml                scene/mode/time_source/params, code_version (commit +
+                             uncommitted files), exploration_parameters and
+                             tour_order_in_use (read from the running node)
     bag/                     full ros2 bag (fallback ground truth)
     logs/                    per-process console + rcl logs, if launched via
                              run_with_log.sh (see "Separated logs")
@@ -288,6 +290,30 @@ warehouse" is a fair statement of WHERE the strategy degrades. Runs of
 different scenes mixed into one group are rejected. If you record several
 manual baseline runs, aggregate those folders the same way to get a
 baseline mean ± std.
+
+Two code versions of the same scene can be compared in one summary: give
+each `--group` a `--label`, in the same order. The labels name the
+sections of `summary.md` and the curve figures, so neither group
+overwrites the other:
+
+```bash
+./aggregate_runs.py \
+    --group v20/house_aws_known_map_run* --config baselines/baseline_house_aws.yaml \
+    --label "V2.0 nearest_first" \
+    --group v21/house_aws_known_map_run* --config baselines/baseline_house_aws.yaml \
+    --label "V2.1 whole_route_plan" \
+    --mode known_map --out summaries/house_aws_known_map_V2.0_vs_V2.1
+```
+
+The script refuses to write into a `--out` folder that is not empty, so a
+summary edited by hand is never overwritten. Choose a new folder, or pass
+`--overwrite` if you really mean to replace it.
+
+Runs are stored under `travis_runs/` (git-ignored) by code version:
+`V2.0_nearest_first/` holds every run recorded before V2.1,
+`V2.1_whole_route_plan/` the Gazebo runs of V2.1. Unzip runs to a working
+folder outside `travis_runs/` before aggregating, so the raw folders hold
+only the original zips and summaries.
 
 ## Typical full loop (checklist before burning Isaac/remote time)
 

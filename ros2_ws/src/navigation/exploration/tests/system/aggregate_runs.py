@@ -33,6 +33,15 @@ Usage:
         --config baselines/baseline_lab05.yaml --mode known_map \
         --out summaries/lab05_known_map
 
+    # one scene, two code versions side by side (never write --out into a
+    # folder whose summary.md was edited by hand: it is overwritten)
+    aggregate_runs.py \
+        --group v20/house_aws_known_map_run* --config baselines/baseline_house_aws.yaml \
+        --label "V2.0 nearest_first" \
+        --group v21/house_aws_known_map_run* --config baselines/baseline_house_aws.yaml \
+        --label "V2.1 whole_route_plan" \
+        --mode known_map --out summaries/house_aws_known_map_V2.0_vs_V2.1
+
     # several scenes on one normalized figure
     aggregate_runs.py \
         --group runs/lab05_known_map_run*   --config baselines/baseline_lab05.yaml \
@@ -46,6 +55,8 @@ import csv
 import math
 import statistics
 import sys
+import tempfile
+import zipfile
 from pathlib import Path
 
 import yaml
@@ -80,6 +91,20 @@ def _coverage_curve(run_dir: Path):
     return pts
 
 
+def _zipped_coverage_curve(zip_path: Path):
+    """Same as _coverage_curve, for a run kept as a zip (e.g. the human runs
+    in baselines_runs/). motion.csv is read into a temporary folder; the zip
+    is only read, never changed. Empty if the zip has no motion.csv."""
+    with zipfile.ZipFile(zip_path) as z:
+        names = [n for n in z.namelist()
+                 if n.endswith("/motion.csv") and n.count("/") == 1]
+        if not names:
+            return []
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "motion.csv").write_bytes(z.read(names[0]))
+            return _coverage_curve(Path(tmp))
+
+
 def _stats(values: list[float]) -> dict | None:
     vals = [v for v in values if isinstance(v, (int, float))]
     if not vals:
@@ -96,9 +121,11 @@ def _stats(values: list[float]) -> dict | None:
 class Group:
     """All runs of one (scene, mode) plus that scene's baseline."""
 
-    def __init__(self, run_dirs: list[Path], config: Path, mode: str):
+    def __init__(self, run_dirs: list[Path], config: Path, mode: str,
+                 name: str | None = None):
         self.run_dirs = run_dirs
         self.mode = mode
+        self.name = name       # optional version label, e.g. "V2.1 whole_route_plan"
         doc = _load_yaml(config)
         section = doc.get(mode, {})
         self.baseline = section.get("baseline", {}) or {}
@@ -118,17 +145,21 @@ class Group:
         # block holds scalars only, but it records run_folder, so the curve is
         # re-read from that run's motion.csv. run_folder is stored relative to
         # the system-test root (this file's directory); absolute paths are
-        # honoured as given. Empty when no baseline is saved or the folder has
-        # been moved away — the plots then simply omit the reference line.
+        # honoured as given. It may be a run folder or a run zip (the human
+        # runs are kept zipped in baselines_runs/). Empty when no baseline is
+        # saved or the run has been moved away — the plots then simply omit
+        # the reference line.
         self.baseline_curve = []
         bf = self.baseline.get("run_folder")
         if bf:
             bdir = Path(bf)
             if not bdir.is_absolute():
                 bdir = Path(__file__).resolve().parent / bdir
-            if (bdir / "motion.csv").is_file():
+            if bdir.suffix == ".zip" and bdir.is_file():
+                self.baseline_curve = _zipped_coverage_curve(bdir)
+            elif (bdir / "motion.csv").is_file():
                 self.baseline_curve = _coverage_curve(bdir)
-            else:
+            if not self.baseline_curve:
                 print(f"WARNING [{run_dirs[0].name if run_dirs else '?'}]: "
                       f"baseline run folder '{bf}' has no motion.csv; "
                       "curves plotted without the baseline reference.")
@@ -147,7 +178,18 @@ class Group:
 
     @property
     def label(self) -> str:
-        return f"{self.scene} [{self.mode}]"
+        base = f"{self.scene} [{self.mode}]"
+        return f"{base} {self.name}" if self.name else base
+
+    @property
+    def file_tag(self) -> str:
+        """Figure-name part: scene and mode, plus the label when given, so two
+        groups of the same scene (e.g. two code versions) do not overwrite
+        each other's figures."""
+        tag = f"{self.scene}_{self.mode}"
+        if self.name:
+            tag += "_" + "".join(c if c.isalnum() else "_" for c in self.name)
+        return tag
 
     def kpi_table(self):
         """rows: (kpi, stats-dict, baseline_value, mean/baseline ratio)."""
@@ -225,7 +267,7 @@ def plot_curves(group: Group, out_dir: Path) -> Path:
         ax.grid(True, alpha=0.3)
         ax.legend(loc="lower right", fontsize=8)
     fig.suptitle(f"{group.label}: {len(group.run_dirs)} runs")
-    out = out_dir / f"curves_{group.scene}_{group.mode}.png"
+    out = out_dir / f"curves_{group.file_tag}.png"
     fig.savefig(out, dpi=120, bbox_inches="tight")
     plt.close(fig)
     return out
@@ -481,9 +523,17 @@ def main(argv=None) -> int:
                         default=[], metavar="RUN_DIR",
                         help="Run folders forming one scene group; repeatable, "
                              "pair each with a --config in the same order")
+    parser.add_argument("--label", action="append", default=[],
+                        help="Optional name per group, in the same order as "
+                             "the groups (e.g. a code version). Lets two groups "
+                             "of the same scene be compared in one summary")
     parser.add_argument("--mode", required=True, choices=["known_map", "slam"])
     parser.add_argument("--out", type=Path, required=True,
                         help="Output folder for summary.md + PNGs")
+    parser.add_argument("--overwrite", action="store_true",
+                        help="Allow writing into a non-empty --out folder. "
+                             "Without it the script refuses, so a summary "
+                             "edited by hand is never overwritten")
     args = parser.parse_args(argv)
 
     group_dirs = list(args.group)
@@ -495,9 +545,18 @@ def main(argv=None) -> int:
         parser.error(f"{len(group_dirs)} group(s) but {len(args.config)} "
                      "--config; pair one config per group, in order")
 
-    groups = [Group([Path(r) for r in dirs], cfg, args.mode)
-              for dirs, cfg in zip(group_dirs, args.config)]
+    if args.label and len(args.label) != len(group_dirs):
+        parser.error(f"{len(group_dirs)} group(s) but {len(args.label)} "
+                     "--label; give one label per group, in order, or none")
+    labels = args.label or [None] * len(group_dirs)
 
+    groups = [Group([Path(r) for r in dirs], cfg, args.mode, name)
+              for dirs, cfg, name in zip(group_dirs, args.config, labels)]
+
+    if args.out.is_dir() and any(args.out.iterdir()) and not args.overwrite:
+        parser.error(f"{args.out} is not empty: its summary.md and figures "
+                     "would be overwritten. Choose a new --out folder, or "
+                     "pass --overwrite if you really mean to replace them")
     args.out.mkdir(parents=True, exist_ok=True)
     curve_paths = [plot_curves(g, args.out) for g in groups]
     norm_path = plot_normalized(groups, args.out)
